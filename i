@@ -1,26 +1,246 @@
 #!/usr/bin/env bash
-# CXC bootstrap - pulls the real installer from a token-gated private repo.
-set -euo pipefail
+# API-CXC PROTOCOLS - showcase + bootstrap (token-gated private installer)
+set -uo pipefail
+export LC_ALL=C.UTF-8 LANG=C.UTF-8
 
-[ "$(id -u)" -eq 0 ] || { echo "Run as root."; exit 1; }
-command -v curl >/dev/null || { echo "curl is required."; exit 1; }
+GRAD=(27 33 39 45 51 87 51 45 39 33)
+SPIN=('[=   ]' '[==  ]' '[=== ]' '[ ===]' '[  ==]' '[   =]' '[  ==]' '[ ===]' '[=== ]' '[==  ]')
+FACTS=("SSH uses port 22 by default" "HTTPS runs on port 443" "A byte is 8 bits" "DNS: the internet phonebook" "TLS succeeded SSL" "Linux first appeared in 1991")
 
-read -rsp "GitHub token: " T; echo
-[ -n "$T" ] || { echo "No token entered."; exit 1; }
+# code|symbol|units per 1 PHP x 1,000,000  (offline reference, 23-24 Dec 2026)
+CUR=("USD|\$|15580" "EUR|€|14350" "GBP|£|12000" "SGD|S\$|20200" "AED|Dh|57200" "SAR|SR|58400" "MYR|RM|63300" "AUD|A\$|23300" "CAD|C\$|22200")
+RATE_NOTE="offline rates: Dec 2026"
 
-TMP=$(mktemp /root/.cxc.XXXXXX)
-trap 'rm -f "$TMP"; unset T' EXIT
+PLANS=("7 days|100" "14 days|200" "21 days|600" "1 month|1000" "2 months|2000" "3 months|3000" "6 months|6000" "12 months|12000")
 
-HTTP_CODE=$(curl -fsSL -w '%{http_code}' -o "$TMP" \
-  -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/saekacutie/cxc-script/contents/cxc.sh") || {
-    echo "Download failed. Token is invalid, expired, or revoked."
-    exit 1
-  }
+FEATURES=(
+ "SSH|user:pass + banner"
+ "SSH-WS|ports 80 / 443"
+ "VLESS|WS, TLS / non-TLS"
+ "VMESS|WS, TLS / non-TLS"
+ "TROJAN|WS, TLS / non-TLS"
+ "OPENVPN|UDP and TCP"
+ "GATEWAY|server message"
+ "ACCOUNTS|expiry and renew"
+ "CONTROL|IP ban, port status"
+ "CERTS|free SSL providers"
+ "REPAIR|auto check and fix"
+)
 
-[ "$HTTP_CODE" = "200" ] || { echo "Unexpected response ($HTTP_CODE). Aborting."; exit 1; }
-[ -s "$TMP" ] || { echo "Empty response. Aborting."; exit 1; }
-head -c 2 "$TMP" | grep -q '#!' || { echo "Response doesn't look like a script. Aborting."; exit 1; }
+RAW=""; ALT=0; T=""
+cleanup() { [ $ALT -eq 0 ] || printf '\e[?25h\e[?1049l'; ALT=0; [ -z "$RAW" ] || rm -f "$RAW"; [ -z "$T" ] || rm -f "$T"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
-install -m 700 -o root -g root "$TMP" /root/cxc.sh
+size() {
+  local s; s=$(stty size 2>/dev/null </dev/tty) || s="24 80"
+  COLS=${s#* }
+  [ "${COLS:-0}" -ge 30 ] || COLS=80
+  W=$((COLS-2)); [ $W -le 56 ] || W=56
+  printf -v M '%*s' $(((COLS-W)/2)) ''
+}
+rep() { local s; printf -v s '%*s' "$2" ''; REPLY=${s// /$1}; }
+c() { printf -v REPLY '\e[1;38;5;%sm' "$1"; }
+
+# every frame is built in one buffer, then written once (no flicker)
+F=""
+add() { F+="$M$1"$'\e[0m\e[K\n'; }
+center() {  # text colour [width]
+  local t=${1:0:W} l
+  l=$(((W-${#t})/2)); c "$2"; printf -v t '%*s%s%s' $l '' "$REPLY" "$t"; add "$t"
+}
+grad() {  # text shift -> REPLY
+  local i out="" s=$1
+  for ((i=0;i<${#s};i++)); do out+=$'\e[1;38;5;'${GRAD[(i/2+$2)%10]}m${s:i:1}; done
+  REPLY=$out
+}
+
+header() {  # tick
+  local t=$1 in=$((W-2)) h seg i wire1="" wire2="" title="API-CXC PROTOCOLS" l r edge spark=("✦" "∙" "·" "∙")
+  rep '═' $in; h=$REPLY
+  grad "╔$h╗" $t; add "$REPLY"
+  c ${GRAD[t%10]}; edge="$REPLY║"
+  l=$(((in-${#title}-4)/2)); r=$((in-${#title}-4-l))
+  grad "$title" $t
+  printf -v i '%s%*s\e[38;5;87m%s %s \e[38;5;87m%s%*s%s' "$edge" $l '' "${spark[t%4]}" "$REPLY" "${spark[(t+2)%4]}" $r '' "$edge"; add "$i"
+  seg=$(((in-22)/2)); [ $seg -le 10 ] || seg=10; [ $seg -ge 3 ] || seg=3
+  for ((i=0;i<seg;i++)); do
+    if ((i==t%seg)); then wire1+=$'\e[38;5;226m●'; else wire1+=$'\e[38;5;240m─'; fi
+    if ((i==(t+seg/2)%seg)); then wire2+=$'\e[38;5;226m●'; else wire2+=$'\e[38;5;240m─'; fi
+  done
+  l=$(((in-(2*seg+19))/2)); r=$((in-(2*seg+19)-l))
+  printf -v i '%s%*s\e[38;5;51m▣ you %s \e[38;5;213m◈ net %s \e[38;5;46m▤ vps%*s%s' "$edge" $l '' "$wire1" "$wire2" $r '' "$edge"; add "$i"
+  grad "╚$h╝" $((t+5)); add "$REPLY"
+}
+
+BC=39
+box_top() {  # title
+  local h; rep '─' $((W-${#1}-7)); h=$REPLY
+  c $BC; local b=$REPLY; add "$b╭─┤ "$'\e[1;37m'"$1$b ├$h╮"
+}
+box_row() {  # plain_text coloured_text
+  local p; printf -v p '%*s' $((W-4-${#1})) ''
+  c $BC; add "$REPLY│ "$'\e[0m'"$2$p $REPLY│"
+}
+box_end() { local h; rep '─' $((W-2)); h=$REPLY; c $BC; add "$REPLY╰$h╯"; }
+row() { local t=${1:0:W-4} col; c "$2"; col=$REPLY; box_row "$t" "$col$t"; }
+
+page_intro() {  # age
+  local msg="One script that turns your VPS into a multi-protocol VPN server." words line="" shown=$(($1*3))
+  box_top "// INTRODUCTION"
+  row "" 250
+  msg=${msg:0:shown}
+  for words in $msg; do
+    if [ -n "$line" ] && ((${#line}+${#words}+1 > W-4)); then row "$line" 87; line=""; fi
+    line+="${line:+ }$words"
+  done
+  row "${line}_" 87
+  row "" 250
+  row "> install   one command" 250
+  row "> manage    type: menu" 250
+  row "> built for systemd Linux VPS" 250
+  box_end
+}
+
+page_features() {  # age
+  local i f k v txt col
+  box_top "// FEATURES"
+  for ((i=0;i<${#FEATURES[@]} && i<=$1;i++)); do
+    f=${FEATURES[i]}; k=${f%%|*}; v=${f#*|}
+    printf -v txt '> %-9s%s' "$k" "$v"; txt=${txt:0:W-4}
+    c ${GRAD[(i+$1/3)%10]}; col=$REPLY
+    box_row "$txt" "$col${txt:0:11}"$'\e[0;38;5;252m'"${txt:11}"
+  done
+  box_end
+}
+
+money() {  # php rate -> REPLY with 2 decimals
+  local c=$((($1*$2+5000)/10000))
+  printf -v REPLY '%d.%02d' $((c/100)) $((c%100))
+}
+peso() { if (($1>=1000)); then printf -v REPLY '₱%d,%03d' $(($1/1000)) $(($1%1000)); else REPLY="₱$1"; fi; }
+
+page_price() {  # age
+  local i p name php txt a b ac as ar bc bs br n=${#CUR[@]} k
+  k=$((($1/22)*2 % n))
+  IFS='|' read -r ac as ar <<<"${CUR[k]}"
+  IFS='|' read -r bc bs br <<<"${CUR[(k+1)%n]}"
+  box_top "// PRICES"
+  local two=$((W-4>=36))
+  ((two)) || bc="" 
+  printf -v txt '%-10s%8s%9s%9s' PLAN PHP "$ac" "$bc"; row "$txt" 226
+  for ((i=0;i<${#PLANS[@]} && i<=$1;i++)); do
+    p=${PLANS[i]}; name=${p%|*}; php=${p#*|}
+    money $php $ar; a=$as$REPLY
+    money $php $br; b=$bs$REPLY
+    peso $php
+    ((two)) || b=""
+    printf -v txt '%-10s%8s%9s%9s' "$name" "$REPLY" "$a" "$b"
+    row "$txt" $((i%2 ? 252 : 87))
+  done
+  row "$RATE_NOTE" 244
+  box_end
+}
+
+page_contact() {  # age
+  local i=$((($1/5)%5)) n col v=("+639204571391" "mitsukitobashi@gmail.com" "Facebook.com/cxcscriptmaker" "t.me/cxcscriptmaker" "evaporizedcc@gmail.com")
+  local k=("CONTACT ->" "(main)" "(reserved)" "(priority)" "(scheduled)") txt
+  box_top "// CONTACT"
+  row "" 250
+  for n in 0 1 2 3 4; do
+    col=87; ((n!=i)) || col=226
+    printf -v txt '%-11s %s' "${k[n]}" "${v[n]}"
+    if ((${#txt} <= W-4)); then row "$txt" $col
+    else row "${k[n]}" 244; row "  ${v[n]}" $col; fi
+    row "" 250
+  done
+  box_end
+}
+
+PAGES=(intro features price contact)
+DUR=(45 55 90 55)
+
+live_rates() {
+  [ -n "$RAW" ] && [ -s "$RAW" ] || return 0
+  grep -q '"result":"success"' "$RAW" || return 0
+  local i code sym v int frac
+  for i in "${!CUR[@]}"; do
+    IFS='|' read -r code sym _ <<<"${CUR[i]}"
+    v=$(grep -o "\"$code\":[0-9.]*" "$RAW" | head -n1); v=${v#*:}
+    [[ $v =~ ^[0-9]+(\.[0-9]+)?$ ]] || continue
+    int=${v%%.*}; frac=""; [[ $v == *.* ]] && frac=${v#*.}
+    frac="${frac}000000"; v=$((10#$int*1000000 + 10#${frac:0:6}))
+    ((v>0)) && CUR[i]="$code|$sym|$v"
+  done
+  RATE_NOTE="live rates: exchangerate-api.com"
+  rm -f "$RAW"; RAW=""
+}
+
+showcase() {
+  local t=0 age=0 pg=0 key pct n b i
+  RAW=$(mktemp 2>/dev/null) || RAW=""
+  [ -z "$RAW" ] || curl -fsS -m 6 -o "$RAW" https://open.er-api.com/v6/latest/PHP >/dev/null 2>&1 &
+  ALT=1; printf '\e[?1049h\e[?25l\e[2J'
+  while :; do
+    size; live_rates
+    F=$'\e[H'
+    header $t
+    center "${FACTS[(t/25)%${#FACTS[@]}]}" 245
+    page_${PAGES[pg]} $age
+    n=$((W-12)); pct=$((age*100/DUR[pg])); b=""
+    for ((i=0;i<n;i++)); do
+      if ((i*100<pct*n)); then b+=$'\e[38;5;'${GRAD[i*10/n]}'m█'; else b+=$'\e[38;5;238m░'; fi
+    done
+    add "$b "$'\e[38;5;51m'"${SPIN[t%10]} $((pg+1))/${#PAGES[@]}"
+    center "ENTER install | n next | q quit" $(( (t/5)%2 ? 46 : 226 ))
+    printf '%s\e[J' "${F%$'\n'}"
+    key=none
+    if IFS= read -rsn1 -t 0.12 key </dev/tty; then :; else key=none; fi
+    case $key in
+      "") break ;;
+      q|Q) exit 0 ;;
+      n|N) pg=$(((pg+1)%${#PAGES[@]})); age=0; printf '\e[2J' ;;
+    esac
+    t=$((t+1)); age=$((age+1))
+    if ((age>=DUR[pg])); then pg=$(((pg+1)%${#PAGES[@]})); age=0; printf '\e[2J'; fi
+  done
+  printf '\e[?25h\e[?1049l'; ALT=0
+}
+
+# static copy that stays on screen above the token prompt
+token_banner() {
+  size; F=""
+  header 4
+  page_contact 0
+  box_top "// ACCESS"
+  row "Paste your GitHub token to install." 87
+  row "Typing stays hidden. Ctrl+C cancels." 244
+  box_end
+  printf '%s' "$F"
+}
+
+die() { printf '%s\e[1;38;5;196m[FAIL]\e[0m %s\n' "${M:-}" "$1"; exit 1; }
+
+if [ -t 0 ] && [ -t 1 ]; then showcase; fi
+command -v curl >/dev/null || die "curl is required."
+token_banner
+[ "$(id -u)" -eq 0 ] || die "Run as root on your VPS to install."
+
+printf '%s\e[1;38;5;51mGitHub token > \e[0m' "$M"
+IFS= read -rs TOKEN || TOKEN=""; echo
+[ -n "$TOKEN" ] || die "No token entered."
+
+T=$(mktemp /root/.cxc.XXXXXX) || die "Cannot create a temp file."
+# header is passed on stdin so the token never shows in the process list
+CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -sSL -K - -w '%{http_code}' -o "$T" \
+  -H "Accept: application/vnd.github.raw" \
+  "https://api.github.com/repos/saekacutie/cxc-script/contents/cxc.sh") || die "Download failed. Check the connection."
+unset TOKEN
+[ "$CODE" = 200 ] || die "Download refused ($CODE). Token is invalid, expired or has no access."
+head -c 2 "$T" | grep -q '#!' || die "That response is not a script."
+bash -n "$T" || die "The downloaded script is incomplete."
+
+install -m 700 -o root -g root "$T" /root/cxc.sh || die "Could not save /root/cxc.sh"
+rm -f "$T"; T=""
+printf '%s\e[1;38;5;46m[ OK ]\e[0m verified, starting installer\n' "$M"
 bash /root/cxc.sh --reinstall
