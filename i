@@ -14,17 +14,20 @@ RATE_NOTE="offline rates: Dec 2026"
 PLANS=("7 days|100" "14 days|200" "21 days|600" "1 month|1000" "2 months|2000" "3 months|3000" "6 months|6000" "12 months|12000")
 
 FEATURES=(
- "SSH|direct 2222, TLS 443"
- "SSH-WS|ports 80 / 443 / 8443"
- "XRAY|VLESS VMESS TROJAN SS"
+ "SSH|2222, 443"
+ "SSH-WS|80, 443, 8443"
+ "VLESS/VMESS|80, 443, 8443"
+ "TROJAN/SS|80, 443, 8443"
+ "REALITY|443"
+ "OPENVPN|1194, 80, 443"
+ "HYSTERIA 1|10000-32500"
+ "HYSTERIA 2|32501-55000"
+ "WIREGUARD|5182, 80, 443"
+ "DNSTT|53"
+ "PROXY|8000, 8080"
+ "UDPGW|7300"
+ "FEATURE|DETAILS"
  "LINKS|WS gRPC XHTTP Upgrade"
- "REALITY|VLESS TCP and REALITY"
- "OPENVPN|UDP, TCP, WS, TLS"
- "HYSTERIA|v1 and v2 over UDP"
- "WIREGUARD|UDP 5182 / 80 / 443"
- "DNSTT|DNS tunnel, own domain"
- "PROXY|HTTP 8000, Squid 8080"
- "UDPGW|badvpn 7300 over SSH"
  "GATEWAY|server and web reply"
  "ACCOUNTS|expiry and renew"
  "CONTROL|IP ban, port status"
@@ -107,14 +110,25 @@ page_intro() {  # age
   box_end
 }
 
+pair() {  # left_colour left right  -> left at the left edge, right at the right edge
+  local gap sp l=$2 r=$3 a
+  gap=$((W-4-${#l}-${#r})); ((gap<1)) && gap=1
+  printf -v sp '%*s' $gap ''
+  c $1; a=$REPLY
+  box_row "$l$sp$r" "$a$l$sp"$'\e[0;38;5;252m'"$r"
+}
 page_features() {  # age
-  local i f k v txt col
+  local i f k v h
   box_top "// FEATURES"
+  pair 226 PROTOCOL PORTS
+  rep '─' $((W-4)); h=$REPLY; row "$h" 240
   for ((i=0;i<${#FEATURES[@]} && i<=$1;i++)); do
     f=${FEATURES[i]}; k=${f%%|*}; v=${f#*|}
-    printf -v txt '> %-10s%s' "$k" "$v"; txt=${txt:0:W-4}
-    c ${GRAD[(i+$1/3)%10]}; col=$REPLY
-    box_row "$txt" "$col${txt:0:12}"$'\e[0;38;5;252m'"${txt:12}"
+    if [ "$k" = FEATURE ]; then
+      row "$h" 240; pair 226 "$k" "$v"; row "$h" 240
+    else
+      pair ${GRAD[(i+$1/3)%10]} "$k" "$v"
+    fi
   done
   box_end
 }
