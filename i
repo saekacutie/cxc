@@ -43,6 +43,7 @@ trap 'exit 130' INT TERM
 size() {
   local s; s=$(stty size 2>/dev/null </dev/tty) || s="24 80"
   COLS=${s#* }
+  ROWS=${s% *}; [ "${ROWS:-0}" -ge 10 ] || ROWS=24
   [ "${COLS:-0}" -ge 30 ] || COLS=80
   W=$((COLS-2)); [ $W -le 56 ] || W=56
   printf -v M '%*s' $(((COLS-W)/2)) ''
@@ -118,11 +119,16 @@ pair() {  # left_colour left right  -> left at the left edge, right at the right
   box_row "$l$sp$r" "$a$l$sp"$'\e[0;38;5;252m'"$r"
 }
 page_features() {  # age
-  local i f k v h
+  local i f k v h n=${#FEATURES[@]} from=0 to age=$1 mid=0
+  to=$n
+  for ((i=0;i<n;i++)); do [[ ${FEATURES[i]} != FEATURE\|* ]] || mid=$i; done
+  if ((ROWS<33 && mid)); then   # short screen: protocols first, then features
+    if ((age<45)); then to=$mid; else from=$((mid+1)); age=$((age-45)); fi
+  fi
   box_top "// FEATURES"
-  pair 226 PROTOCOL PORTS
+  if ((from)); then pair 226 FEATURE DETAILS; else pair 226 PROTOCOL PORTS; fi
   rep '─' $((W-4)); h=$REPLY; row "$h" 240
-  for ((i=0;i<${#FEATURES[@]} && i<=$1;i++)); do
+  for ((i=from;i<to && i<=from+age;i++)); do
     f=${FEATURES[i]}; k=${f%%|*}; v=${f#*|}
     if [ "$k" = FEATURE ]; then
       row "$h" 240; pair 226 "$k" "$v"; row "$h" 240
@@ -212,7 +218,7 @@ page_contact() {  # age
 }
 
 PAGES=(intro features price contact)
-DUR=(45 55 90 55)
+DUR=(45 90 90 55)
 
 live_rates() {
   [ -n "$RAW" ] && [ -s "$RAW" ] || return 0
@@ -247,6 +253,11 @@ showcase() {
     done
     add "$b "$'\e[38;5;51m'"${SPIN[t%10]} $((pg+1))/${#PAGES[@]}"
     center "ENTER install | n next | q quit" $(( (t/5)%2 ? 46 : 226 ))
+    local -a L; mapfile -t L <<<"${F%$'\n'}"
+    if ((${#L[@]}>ROWS)); then   # never taller than the screen, so the banner cannot scroll away
+      F=""; for ((i=0;i<ROWS-2;i++)); do F+="${L[i]}"$'\n'; done
+      F+="${L[-2]}"$'\n'"${L[-1]}"
+    fi
     printf '%s\e[J' "${F%$'\n'}"
     key=none
     if IFS= read -rsn1 -t 0.12 key </dev/tty; then :; else key=none; fi
