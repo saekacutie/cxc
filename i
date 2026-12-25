@@ -300,12 +300,15 @@ T=$(mktemp /root/.cxc.XXXXXX) || die "Cannot create a temp file."
 CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -sSL -K - -w '%{http_code}' -o "$T" \
   -H "Accept: application/vnd.github.raw" \
   "https://api.github.com/repos/saekacutie/cxc-script/contents/cxc.sh") || die "Download failed. Check the connection."
-unset TOKEN
 [ "$CODE" = 200 ] || die "Download refused ($CODE). Token is invalid, expired or has no access."
 head -c 2 "$T" | grep -q '#!' || die "That response is not a script."
 bash -n "$T" || die "The downloaded script is incomplete."
 
 install -m 700 -o root -g root "$T" /root/cxc.sh || die "Could not save /root/cxc.sh"
 rm -f "$T"; T=""
+# save the accepted token; menu checks it on every run
+(umask 077; printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" > /root/.cxc-token) || die "Could not save the token."
+chmod 600 /root/.cxc-token
+unset TOKEN
 printf '%s\e[1;38;5;46m[ OK ]\e[0m verified, starting installer\n' "$M"
 bash /root/cxc.sh --reinstall
