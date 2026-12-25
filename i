@@ -126,27 +126,60 @@ money() {  # php rate -> REPLY with 2 decimals
 }
 peso() { if (($1>=1000)); then printf -v REPLY '₱%d,%03d' $(($1/1000)) $(($1%1000)); else REPLY="₱$1"; fi; }
 
+price_rule() {  # left middle right  (uses the column widths of page_price)
+  local j line=$1
+  for ((j=0;j<cols;j++)); do
+    rep '─' $((w[j]+2*pad)); line+=$REPLY
+    ((j<cols-1)) && line+=$2
+  done
+  c $BC; add "$REPLY$line$3"
+}
+price_row() {  # colour cells...
+  local col=$1 j t fill line edge ink; shift
+  local -a cell=("$@")
+  c $BC; edge="$REPLY│"$'\e[0m'; c $col; ink=$REPLY; line=$edge
+  for ((j=0;j<cols;j++)); do
+    t=${cell[j]}; printf -v fill '%*s' $((w[j]-${#t})) ''
+    if ((j)); then t=$fill$t; else t=$t$fill; fi
+    line+="$sp$ink$t$sp$edge"
+  done
+  add "$line"
+}
 page_price() {  # age
-  local i p name php txt a b ac as ar bc bs br n=${#CUR[@]} k
+  local i j n=${#CUR[@]} k p php ac as ar bc bs br cols=4 pad=1 total=0 extra sp
+  local -a nm ph va vb w
   k=$((($1/22)*2 % n))
   IFS='|' read -r ac as ar <<<"${CUR[k]}"
   IFS='|' read -r bc bs br <<<"${CUR[(k+1)%n]}"
-  box_top "// PRICES"
-  local two=$((W-4>=36))
-  ((two)) || bc="" 
-  printf -v txt '%-10s%8s%9s%9s' PLAN PHP "$ac" "$bc"; row "$txt" 226
-  for ((i=0;i<${#PLANS[@]} && i<=$1;i++)); do
-    p=${PLANS[i]}; name=${p%|*}; php=${p#*|}
-    money $php $ar; a=$as$REPLY
-    money $php $br; b=$bs$REPLY
-    peso $php
-    ((two)) || b=""
-    p=$REPLY; rj "$p" 8; p=$REPLY; rj "$a" 9; a=$REPLY; rj "$b" 9
-    printf -v txt '%-10s%s%s%s' "$name" "$p" "$a" "$REPLY"
-    row "$txt" $((i%2 ? 252 : 87))
+  nm=(PLAN); ph=(PHP); va=("$ac"); vb=("$bc")
+  for p in "${PLANS[@]}"; do
+    php=${p#*|}
+    nm+=("${p%|*}")
+    peso $php; ph+=("$REPLY")
+    money $php $ar; va+=("$as$REPLY")
+    money $php $br; vb+=("$bs$REPLY")
   done
-  row "$RATE_NOTE" 244
-  box_end
+  w=(0 0 0 0)
+  for ((i=0;i<${#nm[@]};i++)); do
+    ((${#nm[i]} > w[0])) && w[0]=${#nm[i]}
+    ((${#ph[i]} > w[1])) && w[1]=${#ph[i]}
+    ((${#va[i]} > w[2])) && w[2]=${#va[i]}
+    ((${#vb[i]} > w[3])) && w[3]=${#vb[i]}
+  done
+  ((w[0]+w[1]+w[2]+w[3]+13 <= W)) || cols=3
+  ((w[0]+w[1]+w[2]+10 <= W)) || pad=0
+  for ((j=0;j<cols;j++)); do total=$((total+w[j])); done
+  extra=$((W-total-cols*2*pad-cols-1)); ((extra<0)) && extra=0
+  for ((j=0;j<cols;j++)); do w[j]=$((w[j]+extra/cols+(j<extra%cols ? 1 : 0))); done
+  printf -v sp '%*s' $pad ''
+  box_top "// PRICES"
+  price_rule '├' '┬' '┤'
+  price_row 226 "${nm[0]}" "${ph[0]}" "${va[0]}" "${vb[0]}"
+  price_rule '├' '┼' '┤'
+  for ((i=1;i<${#nm[@]} && i<=$1+1;i++)); do
+    price_row $((i%2 ? 87 : 252)) "${nm[i]}" "${ph[i]}" "${va[i]}" "${vb[i]}"
+  done
+  price_rule '╰' '┴' '╯'
 }
 
 page_contact() {  # age
