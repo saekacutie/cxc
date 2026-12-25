@@ -119,6 +119,7 @@ page_features() {  # age
   box_end
 }
 
+rj() { local p=""; (($2 > ${#1})) && printf -v p '%*s' $(($2-${#1})) ''; REPLY=$p$1; }
 money() {  # php rate -> REPLY with 2 decimals
   local c=$((($1*$2+5000)/10000))
   printf -v REPLY '%d.%02d' $((c/100)) $((c%100))
@@ -140,7 +141,8 @@ page_price() {  # age
     money $php $br; b=$bs$REPLY
     peso $php
     ((two)) || b=""
-    printf -v txt '%-10s%8s%9s%9s' "$name" "$REPLY" "$a" "$b"
+    p=$REPLY; rj "$p" 8; p=$REPLY; rj "$a" 9; a=$REPLY; rj "$b" 9
+    printf -v txt '%-10s%s%s%s' "$name" "$p" "$a" "$REPLY"
     row "$txt" $((i%2 ? 252 : 87))
   done
   row "$RATE_NOTE" 244
