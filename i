@@ -112,9 +112,9 @@ page_features() {  # age
   box_top "// FEATURES"
   for ((i=0;i<${#FEATURES[@]} && i<=$1;i++)); do
     f=${FEATURES[i]}; k=${f%%|*}; v=${f#*|}
-    printf -v txt '> %-9s%s' "$k" "$v"; txt=${txt:0:W-4}
+    printf -v txt '> %-10s%s' "$k" "$v"; txt=${txt:0:W-4}
     c ${GRAD[(i+$1/3)%10]}; col=$REPLY
-    box_row "$txt" "$col${txt:0:11}"$'\e[0;38;5;252m'"${txt:11}"
+    box_row "$txt" "$col${txt:0:12}"$'\e[0;38;5;252m'"${txt:12}"
   done
   box_end
 }
