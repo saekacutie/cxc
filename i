@@ -30,15 +30,24 @@ FEATURES=(
  "LINKS|WS gRPC XHTTP Upgrade"
  "GATEWAY|server and web reply"
  "ACCOUNTS|expiry and renew"
- "CONTROL|IP ban, port status"
- "CERTS|free SSL providers"
+ "DEVICE SLOTS|pick how many devices lock in"
+ "HWID LOCK|bans a device, your password stays yours"
+ "IP USAGE|live MB / GB used per client address"
+ "BANNERS|styles, colors, one message per IP/HWID"
+ "THEMES|colors and box styles, your pick"
+ "MAINTENANCE|scheduled or instant, auto warning banner"
+ "CONTROL|IP ban, HWID ban, live port status"
+ "CERTS|free SSL, auto renew"
+ "HISTORY|tamper-evident connection + account log"
+ "LICENSE|key-protected install, this copy only"
  "REPAIR|auto check and fix"
 )
 
-RAW=""; ALT=0; T=""
+RAW=""; ALT=0; T=""; RESIZED=1
 cleanup() { [ $ALT -eq 0 ] || printf '\e[?25h\e[?1049l'; ALT=0; [ -z "$RAW" ] || rm -f "$RAW"; [ -z "$T" ] || rm -f "$T"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+trap 'RESIZED=1' WINCH
 
 size() {
   local s; s=$(stty size 2>/dev/null </dev/tty) || s="24 80"
@@ -49,6 +58,7 @@ size() {
   printf -v M '%*s' $(((COLS-W)/2)) ''
 }
 rep() { local s; printf -v s '%*s' "$2" ''; REPLY=${s// /$1}; }
+us_of() { local v=$1 f=${1#*.}; f="${f}000000"; REPLY=$((10#${v%.*} * 1000000 + 10#${f:0:6})); }  # EPOCHREALTIME -> int us, no fork
 c() { printf -v REPLY '\e[1;38;5;%sm' "$1"; }
 
 # every frame is built in one buffer, then written once (no flicker)
@@ -119,11 +129,13 @@ pair() {  # left_colour left right  -> left at the left edge, right at the right
   box_row "$l$sp$r" "$a$l$sp"$'\e[0;38;5;252m'"$r"
 }
 page_features() {  # age
-  local i f k v h n=${#FEATURES[@]} from=0 to age=$1 mid=0
+  local i f k v h n=${#FEATURES[@]} from=0 to age=$1 mid=0 need half
   to=$n
   for ((i=0;i<n;i++)); do [[ ${FEATURES[i]} != FEATURE\|* ]] || mid=$i; done
-  if ((ROWS<33 && mid)); then   # short screen: protocols first, then features
-    if ((age<45)); then to=$mid; else from=$((mid+1)); age=$((age-45)); fi
+  need=$((n+13))                # box rows + the header/footer chrome around it (measured + margin)
+  half=$((DUR[1]/2))
+  if ((need>ROWS && mid)); then   # too tall for this screen: protocols first, then features
+    if ((age<half)); then to=$mid; else from=$((mid+1)); age=$((age-half)); fi
   fi
   box_top "// FEATURES"
   if ((from)); then pair 226 FEATURE DETAILS; else pair 226 PROTOCOL PORTS; fi
@@ -237,12 +249,15 @@ live_rates() {
 }
 
 showcase() {
-  local t=0 age=0 pg=0 key pct n b i
+  local t=0 age=0 pg=0 key pct n b i t0 wait frame=0.12
+  local have_clock=0 FRAME_US=120000 MIN_US=20000; [[ -n ${EPOCHREALTIME:-} ]] && have_clock=1
   RAW=$(mktemp 2>/dev/null) || RAW=""
   [ -z "$RAW" ] || curl -fsS -m 6 -o "$RAW" https://open.er-api.com/v6/latest/PHP >/dev/null 2>&1 &
   ALT=1; printf '\e[?1049h\e[?25l\e[2J'
   while :; do
-    size; live_rates
+    ((have_clock)) && t0=$EPOCHREALTIME
+    if ((RESIZED)) || ((t % 5 == 0)); then size; RESIZED=0; fi
+    live_rates
     F=$'\e[H'
     header $t
     center "${FACTS[(t/25)%${#FACTS[@]}]}" 245
@@ -259,15 +274,22 @@ showcase() {
       F+="${L[-2]}"$'\n'"${L[-1]}"
     fi
     printf '%s\e[J' "${F%$'\n'}"
+    wait=$frame
+    if ((have_clock)); then                    # keep a steady pace however heavy the page is, no forks
+      us_of "$t0"; local a_us=$REPLY
+      us_of "$EPOCHREALTIME"; local w_us=$((FRAME_US - (REPLY - a_us)))
+      ((w_us < MIN_US)) && w_us=$MIN_US
+      printf -v wait '%d.%06d' $((w_us/1000000)) $((w_us%1000000))
+    fi
     key=none
-    if IFS= read -rsn1 -t 0.12 key </dev/tty; then :; else key=none; fi
+    if IFS= read -rsn1 -t "$wait" key </dev/tty; then :; else key=none; fi
     case $key in
       "") break ;;
       q|Q) exit 0 ;;
-      n|N) pg=$(((pg+1)%${#PAGES[@]})); age=0; printf '\e[2J' ;;
+      n|N) pg=$(((pg+1)%${#PAGES[@]})); age=0 ;;
     esac
     t=$((t+1)); age=$((age+1))
-    if ((age>=DUR[pg])); then pg=$(((pg+1)%${#PAGES[@]})); age=0; printf '\e[2J'; fi
+    if ((age>=DUR[pg])); then pg=$(((pg+1)%${#PAGES[@]})); age=0; fi
   done
   printf '\e[?25h\e[?1049l'; ALT=0
 }
