@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# API-CXC PROTOCOLS - showcase + bootstrap (token-gated private installer)
+# API-CXC PROTOCOLS - showcase + bootstrap (license-gated installer)
 set -uo pipefail
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 
@@ -272,43 +272,59 @@ showcase() {
   printf '\e[?25h\e[?1049l'; ALT=0
 }
 
-# static copy that stays on screen above the token prompt
+# static copy that stays on screen above the license prompt
 token_banner() {
   size; F=""
   header 4
   page_contact 0
   box_top "// ACCESS"
-  row "Paste your GitHub token to install." 87
-  row "Typing stays hidden. Ctrl+C cancels." 244
+  row "Enter your license key to install." 87
+  row "Ctrl+C cancels." 244
   box_end
   printf '%s' "$F"
 }
 
 die() { printf '%s\e[1;38;5;196m[FAIL]\e[0m %s\n' "${M:-}" "$1"; exit 1; }
+LIC_URL='https://cxc-license.mindoc651.workers.dev'    # filled by: key embed
+
+server_id() {
+  local a b h
+  a=$(tr 'A-Z' 'a-z' 2>/dev/null </etc/machine-id); b=$(cat /sys/class/dmi/id/product_uuid 2>/dev/null | tr 'A-Z' 'a-z')
+  h=$(printf 'cxc|%s|%s' "$a" "$b" | sha256sum | cut -c1-24 | tr 'a-f' 'A-F')
+  printf '%s-%s-%s-%s' "${h:0:6}" "${h:6:6}" "${h:12:6}" "${h:18:6}"
+}
 
 if [ -t 0 ] && [ -t 1 ]; then showcase; fi
 command -v curl >/dev/null || die "curl is required."
 token_banner
 [ "$(id -u)" -eq 0 ] || die "Run as root on your VPS to install."
+[ -n "$LIC_URL" ] || die "Installer is not set up yet (owner: run key embed)."
 
-printf '%s\e[1;38;5;51mGitHub token > \e[0m' "$M"
-IFS= read -rs TOKEN || TOKEN=""; echo
-[ -n "$TOKEN" ] || die "No token entered."
-
+SID=$(server_id)
+printf '%sServer ID: \e[1;38;5;51m%s\e[0m\n' "$M" "$SID"
 T=$(mktemp /root/.cxc.XXXXXX) || die "Cannot create a temp file."
-# header is passed on stdin so the token never shows in the process list
-CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -sSL -K - -w '%{http_code}' -o "$T" \
-  -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/saekacutie/cxc-script/contents/cxc.sh") || die "Download failed. Check the connection."
-[ "$CODE" = 200 ] || die "Download refused ($CODE). Token is invalid, expired or has no access."
+KEY=${CXC_LICENSE:-}; OK=0
+for try in 1 2 3 4 5; do
+  if [ -z "$KEY" ]; then
+    printf '%s\e[1;38;5;51mLicense key > \e[0m' "$M"
+    IFS= read -r KEY </dev/tty || die "No key entered."
+  fi
+  KEY=$(printf '%s' "$KEY" | tr 'a-z' 'A-Z' | tr -cd 'A-Z0-9-')
+  if [ -n "$KEY" ]; then
+    # the key is passed on stdin so it never shows in the process list
+    CODE=$(printf 'header = "X-License: %s"\n' "$KEY" | curl -sS --max-time 60 -K - -A cxc -H "X-Machine: $SID" \
+      -H "Accept: application/vnd.github.raw" -w '%{http_code}' -o "$T" "$LIC_URL/script") || CODE=000
+    [ "$CODE" = 200 ] && { OK=1; break; }
+    WHY=$(sed -n 's/.*"cxc_denied":"\([^"]*\)".*/\1/p' "$T" 2>/dev/null)
+    printf '%s\e[1;38;5;196m%s\e[0m (try %s of 5)\n' "$M" "${WHY:-server error $CODE, check the connection}" "$try"
+  fi
+  KEY=""; sleep 2
+done
+[ $OK -eq 1 ] || die "Could not verify the license."
 head -c 2 "$T" | grep -q '#!' || die "That response is not a script."
 bash -n "$T" || die "The downloaded script is incomplete."
-
 install -m 700 -o root -g root "$T" /root/cxc.sh || die "Could not save /root/cxc.sh"
 rm -f "$T"; T=""
-# save the accepted token; menu checks it on every run
-(umask 077; printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" > /root/.cxc-token) || die "Could not save the token."
-chmod 600 /root/.cxc-token
-unset TOKEN
-printf '%s\e[1;38;5;46m[ OK ]\e[0m verified, starting installer\n' "$M"
+mkdir -p /etc/cxc && (umask 077; printf '%s\n' "$KEY" > /etc/cxc/license.code) || die "Could not save the key."
+printf '%s\e[1;38;5;46m[ OK ]\e[0m license verified, starting installer\n' "$M"
 bash /root/cxc.sh --reinstall
