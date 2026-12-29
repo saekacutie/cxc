@@ -327,7 +327,8 @@ token_banner() {
   header 4
   page_contact 0
   box_top "// ACCESS"
-  row "Enter your license key to install." 87
+  row "1. Send your Server ID to get a key." 87
+  row "2. Enter the key to install." 87
   row "Ctrl+C cancels." 244
   box_end
   printf '%s' "$F"
