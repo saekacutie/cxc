@@ -39,7 +39,9 @@ FEATURES=(
  "CONTROL|IP ban, HWID ban, live port status"
  "CERTS|free SSL, auto renew"
  "HISTORY|tamper-evident connection + account log"
- "LICENSE|key-protected install, this copy only"
+ "AD BLOCK|off until you turn it on"
+ "EXIT COUNTRY|pick the exit IP"
+ "LICENSE|one key, one server"
  "REPAIR|auto check and fix"
 )
 
@@ -123,7 +125,17 @@ page_intro() {  # age
 
 pair() {  # left_colour left right  -> left at the left edge, right at the right edge
   local gap sp l=$2 r=$3 a
-  gap=$((W-4-${#l}-${#r})); ((gap<1)) && gap=1
+  gap=$((W-4-${#l}-${#r}))
+  if ((gap<1)); then          # narrow screen: name on one line, details wrapped under it
+    row "$l" $1
+    local word line=""
+    for word in $r; do
+      if [ -n "$line" ] && ((${#line}+${#word}+1 > W-6)); then row "  $line" 252; line=""; fi
+      line+="${line:+ }$word"
+    done
+    row "  $line" 252
+    return
+  fi
   printf -v sp '%*s' $gap ''
   c $1; a=$REPLY
   box_row "$l$sp$r" "$a$l$sp"$'\e[0;38;5;252m'"$r"
@@ -229,8 +241,23 @@ page_contact() {  # age
   box_end
 }
 
-PAGES=(intro features price contact)
-DUR=(45 90 90 55)
+page_commands() {  # age
+  local i k v
+  local -a cmds=("menu|open the manager" "cxc setup|host and NS" "cxc list|all accounts"
+    "cxc add|new account" "cxc del NAME|remove account" "cxc verify|check services"
+    "cxc repair|fix problems" "cxc doctor|diagnose" "cxc update|get latest version")
+  box_top "// COMMANDS"
+  row "Run as root after install." 244
+  for ((i=0;i<${#cmds[@]} && i<=$1;i++)); do
+    k=${cmds[i]%%|*}; v=${cmds[i]#*|}
+    pair ${GRAD[(i+$1/3)%10]} "$k" "$v"
+  done
+  row "add: cxc add TYPE NAME DAYS" 87
+  box_end
+}
+
+PAGES=(intro features price commands contact)
+DUR=(45 90 90 70 55)
 
 live_rates() {
   [ -n "$RAW" ] && [ -s "$RAW" ] || return 0
@@ -343,10 +370,12 @@ for try in 1 2 3 4 5; do
   KEY=""; sleep 2
 done
 [ $OK -eq 1 ] || die "Could not verify the license."
-head -c 2 "$T" | grep -q '#!' || die "That response is not a script."
+[ "$(head -c 2 "$T")" = '#!' ] || die "That response is not a script."
 bash -n "$T" || die "The downloaded script is incomplete."
 install -m 700 -o root -g root "$T" /root/cxc.sh || die "Could not save /root/cxc.sh"
 rm -f "$T"; T=""
 mkdir -p /etc/cxc && (umask 077; printf '%s\n' "$KEY" > /etc/cxc/license.code) || die "Could not save the key."
 printf '%s\e[1;38;5;46m[ OK ]\e[0m license verified, starting installer\n' "$M"
 bash /root/cxc.sh --reinstall
+rc=$?
+[ $rc -eq 0 ] || die "Install did not finish. See /var/log/cxc-install.log, then run:  bash /root/cxc.sh --reinstall"
