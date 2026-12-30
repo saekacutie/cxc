@@ -13,36 +13,46 @@ RATE_NOTE="offline rates: Dec 2026"
 
 PLANS=("7 days|100" "14 days|200" "21 days|600" "1 month|1000" "2 months|2000" "3 months|3000" "6 months|6000" "12 months|12000")
 
-FEATURES=(
- "SSH|2222, 443"
- "SSH-WS|80, 443, 8443"
- "VLESS/VMESS|80, 443, 8443"
- "TROJAN/SS|80, 443, 8443"
- "REALITY|443"
- "OPENVPN|1194, 80, 443"
- "HYSTERIA 1|10000-32500"
- "HYSTERIA 2|32501-55000"
- "WIREGUARD|5182, 80, 443"
- "DNSTT|53"
- "PROXY|8000, 8080"
- "UDPGW|7300"
- "FEATURE|DETAILS"
- "LINKS|WS gRPC XHTTP Upgrade"
- "GATEWAY|server and web reply"
+# one list per page, so every page fits a phone screen
+F_PROTOCOLS=(
+ "SSH|direct, TLS and WebSocket"
+ "VLESS VMESS TROJAN|WS gRPC XHTTP Upgrade"
+ "SHADOWSOCKS|encrypted proxy"
+ "OPENVPN|ready profile files"
+ "HYSTERIA 1 and 2|fast UDP"
+ "WIREGUARD|modern VPN"
+ "DNSTT|over DNS"
+ "HTTP PROXY|for tunnel apps"
+ "UDPGW|games and calls"
+)
+F_ACCOUNTS=(
  "ACCOUNTS|expiry and renew"
- "DEVICE SLOTS|pick how many devices lock in"
- "HWID LOCK|bans a device, your password stays yours"
- "IP USAGE|live MB / GB used per client address"
- "BANNERS|styles, colors, one message per IP/HWID"
- "THEMES|colors and box styles, your pick"
- "MAINTENANCE|scheduled or instant, auto warning banner"
- "CONTROL|IP ban, HWID ban, live port status"
- "CERTS|free SSL, auto renew"
- "HISTORY|tamper-evident connection + account log"
- "AD BLOCK|off until you turn it on"
- "EXIT COUNTRY|pick the exit IP"
+ "ACCOUNT TYPES|public, private, HWID"
+ "LIMITS|users and data per account"
+ "LIVE USAGE|down / up per user"
+ "DEVICES|ban and unban"
+ "IP LOCK|allowed addresses only"
+ "LINKS|copy or scan and connect"
+ "BACKUP|save and restore accounts"
+)
+F_SERVER=(
+ "SERVER POINTER|choose where users appear"
+ "FREE SERVERS|pick a country"
+ "TOR|pick a country"
+ "ACCOUNT POINTER|one per account"
+ "AD BLOCK|categories and lists"
+ "MAINTENANCE|now or scheduled"
+ "CERTIFICATES|free SSL"
+ "DOCTOR|check and repair"
+)
+F_DESIGN=(
+ "BANNERS|150+ styles with colors"
+ "LOADING|40+ animations"
+ "THEMES|colors and box styles"
+ "MESSAGES|edit every notice"
+ "HTTP RESPONSE|live editor"
+ "WEBSITE|upload your own pages"
  "LICENSE|one key, one server"
- "REPAIR|auto check and fix"
 )
 
 RAW=""; ALT=0; T=""; RESIZED=1
@@ -120,6 +130,7 @@ page_intro() {  # age
   row "> install   one command" 250
   row "> manage    type: menu" 250
   row "> built for systemd Linux VPS" 250
+  row "> menu      4 clear sections" 250
   box_end
 }
 
@@ -140,28 +151,22 @@ pair() {  # left_colour left right  -> left at the left edge, right at the right
   c $1; a=$REPLY
   box_row "$l$sp$r" "$a$l$sp"$'\e[0;38;5;252m'"$r"
 }
-page_features() {  # age
-  local i f k v h n=${#FEATURES[@]} from=0 to age=$1 mid=0 need half
-  to=$n
-  for ((i=0;i<n;i++)); do [[ ${FEATURES[i]} != FEATURE\|* ]] || mid=$i; done
-  need=$((n+13))                # box rows + the header/footer chrome around it (measured + margin)
-  half=$((DUR[1]/2))
-  if ((need>ROWS && mid)); then   # too tall for this screen: protocols first, then features
-    if ((age<half)); then to=$mid; else from=$((mid+1)); age=$((age-half)); fi
-  fi
-  box_top "// FEATURES"
-  if ((from)); then pair 226 FEATURE DETAILS; else pair 226 PROTOCOL PORTS; fi
+list_page() {  # age title left_head right_head entry...
+  local age=$1 title=$2 lh=$3 rh=$4 h i k v; shift 4
+  local -a list=("$@")
+  box_top "// $title"
+  pair 226 "$lh" "$rh"
   rep '─' $((W-4)); h=$REPLY; row "$h" 240
-  for ((i=from;i<to && i<=from+age;i++)); do
-    f=${FEATURES[i]}; k=${f%%|*}; v=${f#*|}
-    if [ "$k" = FEATURE ]; then
-      row "$h" 240; pair 226 "$k" "$v"; row "$h" 240
-    else
-      pair ${GRAD[(i+$1/3)%10]} "$k" "$v"
-    fi
+  for ((i=0;i<${#list[@]} && i<=age;i++)); do
+    k=${list[i]%%|*}; v=${list[i]#*|}
+    pair ${GRAD[(i+age/3)%10]} "$k" "$v"
   done
   box_end
 }
+page_protocols() { list_page "$1" PROTOCOLS NAME DETAILS "${F_PROTOCOLS[@]}"; }
+page_accounts()  { list_page "$1" ACCOUNTS FEATURE DETAILS "${F_ACCOUNTS[@]}"; }
+page_server()    { list_page "$1" SERVER FEATURE DETAILS "${F_SERVER[@]}"; }
+page_design()    { list_page "$1" DESIGN FEATURE DETAILS "${F_DESIGN[@]}"; }
 
 rj() { local p=""; (($2 > ${#1})) && printf -v p '%*s' $(($2-${#1})) ''; REPLY=$p$1; }
 money() {  # php rate -> REPLY with 2 decimals
@@ -224,6 +229,7 @@ page_price() {  # age
     price_row $((i%2 ? 87 : 252)) "${nm[i]}" "${ph[i]}" "${va[i]}" "${vb[i]}"
   done
   price_rule '╰' '┴' '╯'
+  center "$RATE_NOTE" 244
 }
 
 page_contact() {  # age
@@ -245,7 +251,8 @@ page_commands() {  # age
   local i k v
   local -a cmds=("menu|open the manager" "cxc setup|host and NS" "cxc list|all accounts"
     "cxc add|new account" "cxc del NAME|remove account" "cxc verify|check services"
-    "cxc repair|fix problems" "cxc doctor|diagnose" "cxc update|get latest version")
+    "cxc repair|fix problems" "cxc doctor|diagnose" "cxc pointer list|pointed servers"
+    "cxc update|get latest version")
   box_top "// COMMANDS"
   row "Run as root after install." 244
   for ((i=0;i<${#cmds[@]} && i<=$1;i++)); do
@@ -256,8 +263,8 @@ page_commands() {  # age
   box_end
 }
 
-PAGES=(intro features price commands contact)
-DUR=(45 90 90 70 55)
+PAGES=(intro protocols accounts server design price commands contact)
+DUR=(45 50 50 50 50 90 70 55)
 
 live_rates() {
   [ -n "$RAW" ] && [ -s "$RAW" ] || return 0
