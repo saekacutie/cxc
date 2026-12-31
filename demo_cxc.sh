@@ -199,7 +199,9 @@ ACCOUNTS=(
 )
 SERVER=(
   "NETWORK~Domain, nameservers, certificate and paths.~Set domain|Get free SSL|HTTP response editor"
-  "SERVER POINTER~Users appear from a pointed server. Addresses stay hidden.~Add pointed server|Free servers by country|Tor by country|Account pointer"
+  "SERVER POINTER~Users appear from a pointed server. Addresses stay hidden.~Add pointed server|Add ssh, ss, vless, vmess or trojan link|Free servers by country|Tor by country|Account pointer"
+  "SLIPSTREAM~DNS tunnel over QUIC for SSH users.~Turn on|Show DNS records"
+  "SSH PROXY~Apps use it as SOCKS5, SOCKS4 or HTTP proxy.~Turn on|Change port"
   "AD BLOCK~Block ads by category, list link or account.~Turn on|Choose categories|Add list link"
   "SYSTEM~Verify, repair, restart, logs and backups.~Verify|Repair|Back up accounts"
   "MAINTENANCE~Maintenance now or on a schedule.~Start now|Schedule"

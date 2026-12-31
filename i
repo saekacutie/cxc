@@ -22,6 +22,8 @@ F_PROTOCOLS=(
  "HYSTERIA 1 and 2|fast UDP"
  "WIREGUARD|modern VPN"
  "DNSTT|over DNS"
+ "SLIPSTREAM|DNS tunnel, QUIC"
+ "SSH PROXY|SOCKS5 SOCKS4 HTTP"
  "HTTP PROXY|for tunnel apps"
  "UDPGW|games and calls"
 )
@@ -37,6 +39,7 @@ F_ACCOUNTS=(
 )
 F_SERVER=(
  "SERVER POINTER|choose where users appear"
+ "LINK SERVERS|ssh ss vless vmess"
  "FREE SERVERS|pick a country"
  "TOR|pick a country"
  "ACCOUNT POINTER|one per account"
@@ -55,8 +58,8 @@ F_DESIGN=(
  "LICENSE|one key, one server"
 )
 
-RAW=""; ALT=0; T=""; RESIZED=1
-cleanup() { [ $ALT -eq 0 ] || printf '\e[?25h\e[?1049l'; ALT=0; [ -z "$RAW" ] || rm -f "$RAW"; [ -z "$T" ] || rm -f "$T"; }
+RAW=""; ALT=0; T=""; D=""; RESIZED=1
+cleanup() { [ $ALT -eq 0 ] || printf '\e[?25h\e[?1049l'; ALT=0; [ -z "$RAW" ] || rm -f "$RAW"; [ -z "$T" ] || rm -f "$T"; [ -z "$D" ] || rm -f "$D"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 trap 'RESIZED=1' WINCH
@@ -266,6 +269,24 @@ page_commands() {  # age
 PAGES=(intro protocols accounts server design price commands contact)
 DUR=(45 50 50 50 50 90 70 55)
 
+DEMO_URL='https://raw.githubusercontent.com/saekacutie/cxc/main/demo_cxc.sh'
+
+run_demo() {  # preview only: needs no root and no license
+  printf '\e[?25h\e[?1049l\e[H\e[2J'; ALT=0
+  printf 'Loading the demo...\n'
+  D=$(mktemp 2>/dev/null) || D=""
+  if [ -n "$D" ] && curl -fsSL -m 30 -o "$D" "$DEMO_URL" 2>/dev/null && [ "$(head -c 2 "$D")" = '#!' ] && bash -n "$D" 2>/dev/null; then
+    trap ':' INT                  # Ctrl+C closes the demo, not this page
+    bash "$D" </dev/tty
+    trap 'exit 130' INT
+  else
+    printf 'The demo could not be downloaded. Check the connection.\nPress Enter to go back. '
+    IFS= read -r </dev/tty || true
+  fi
+  [ -z "$D" ] || rm -f "$D"; D=""
+  RESIZED=1
+}
+
 live_rates() {
   [ -n "$RAW" ] && [ -s "$RAW" ] || return 0
   grep -q '"result":"success"' "$RAW" || return 0
@@ -302,6 +323,7 @@ showcase() {
     done
     add "$b "$'\e[38;5;51m'"${SPIN[t%10]} $((pg+1))/${#PAGES[@]}"
     center "ENTER install | n next | q quit" $(( (t/5)%2 ? 46 : 226 ))
+    center "[ d ]  TRY DEMO" $(( (t/5)%2 ? 226 : 46 ))
     local -a L; mapfile -t L <<<"${F%$'\n'}"
     if ((${#L[@]}>ROWS)); then   # never taller than the screen, so the banner cannot scroll away
       F=""; for ((i=0;i<ROWS-2;i++)); do F+="${L[i]}"$'\n'; done
@@ -321,6 +343,7 @@ showcase() {
       "") break ;;
       q|Q) exit 0 ;;
       n|N) pg=$(((pg+1)%${#PAGES[@]})); age=0 ;;
+      d|D) run_demo; ALT=1; printf '\e[?1049h\e[?25l\e[2J' ;;
     esac
     t=$((t+1)); age=$((age+1))
     if ((age>=DUR[pg])); then pg=$(((pg+1)%${#PAGES[@]})); age=0; fi
@@ -336,6 +359,7 @@ token_banner() {
   box_top "// ACCESS"
   row "1. Send your Server ID to get a key." 87
   row "2. Enter the key to install." 87
+  row "Type demo to try it first." 226
   row "Ctrl+C cancels." 244
   box_end
   printf '%s' "$F"
@@ -351,6 +375,11 @@ server_id() {
   printf '%s-%s-%s-%s' "${h:0:6}" "${h:6:6}" "${h:12:6}" "${h:18:6}"
 }
 
+if [ "${1:-}" = demo ]; then
+  command -v curl >/dev/null || die "curl is required."
+  [ -t 1 ] || die "Run the demo in a terminal."
+  run_demo; exit 0
+fi
 if [ -t 0 ] && [ -t 1 ]; then showcase; fi
 command -v curl >/dev/null || die "curl is required."
 token_banner
@@ -365,6 +394,13 @@ for try in 1 2 3 4 5; do
   if [ -z "$KEY" ]; then
     printf '%s\e[1;38;5;51mLicense key > \e[0m' "$M"
     IFS= read -r KEY </dev/tty || die "No key entered."
+    while [[ $KEY == [Dd][Ee][Mm][Oo] ]]; do
+      run_demo
+      token_banner
+      printf '%sServer ID: \e[1;38;5;51m%s\e[0m\n' "$M" "$SID"
+      printf '%s\e[1;38;5;51mLicense key > \e[0m' "$M"
+      IFS= read -r KEY </dev/tty || die "No key entered."
+    done
   fi
   KEY=$(printf '%s' "$KEY" | tr 'a-z' 'A-Z' | tr -cd 'A-Z0-9-')
   if [ -n "$KEY" ]; then
