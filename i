@@ -43,7 +43,7 @@ F_SERVER=(
  "FREE SERVERS|pick a country"
  "TOR|pick a country"
  "ACCOUNT POINTER|one per account"
- "AD BLOCK|categories and lists"
+ "FRONT SERVERS|Nginx HAProxy Envoy+"
  "MAINTENANCE|now or scheduled"
  "CERTIFICATES|free SSL"
  "DOCTOR|check and repair"

@@ -188,8 +188,7 @@ section() {  # title entry...
 }
 
 ACCOUNTS=(
-  "SSH~New SSH login with an expiry date.~Create account|Set user limit|Set data limit"
-  "XRAY~VLESS, VMESS, TROJAN and SHADOWSOCKS accounts.~Create VLESS|Create VMESS|Create TROJAN|Create SHADOWSOCKS"
+  "CREATE~SSH or XRAY: pick the server, the type and the login.~Create SSH|Create VLESS|Create VMESS|Create TROJAN|Create SHADOWSOCKS"
   "OPENVPN~A ready profile file for each user.~New profile|Download profile"
   "USERS~Usage, renew, reset or remove accounts.~View accounts|Renew|Delete"
   "LIVE USAGE~Down and up speed of every user.~Watch live"
@@ -202,7 +201,7 @@ SERVER=(
   "SERVER POINTER~Users appear from a pointed server. Addresses stay hidden.~Add pointed server|Add ssh, ss, vless, vmess or trojan link|Free servers by country|Tor by country|Account pointer"
   "SLIPSTREAM~DNS tunnel over QUIC for SSH users.~Turn on|Show DNS records"
   "SSH PROXY~Apps use it as SOCKS5, SOCKS4 or HTTP proxy.~Turn on|Change port"
-  "AD BLOCK~Block ads by category, list link or account.~Turn on|Choose categories|Add list link"
+  "FRONT SERVERS~Pick Nginx, HAProxy, Envoy, Traefik, Caddy, OpenResty or Dropbear.~Choose for an account|Turn one off"
   "SYSTEM~Verify, repair, restart, logs and backups.~Verify|Repair|Back up accounts"
   "MAINTENANCE~Maintenance now or on a schedule.~Start now|Schedule"
   "DOCTOR~Finds and fixes connection problems.~Run doctor"
