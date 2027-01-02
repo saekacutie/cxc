@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # API-CXC PROTOCOLS - showcase + bootstrap (license-gated installer)
+# an install that is still running from before a disconnect is rejoined, not started twice
+if [ -t 1 ] && [ -z "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1 && tmux -L cxcinstall has-session -t install 2>/dev/null; then
+  exec tmux -u -L cxcinstall attach -d -t install </dev/tty
+fi
 set -uo pipefail
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 
@@ -43,7 +47,6 @@ F_SERVER=(
  "FREE SERVERS|pick a country"
  "TOR|pick a country"
  "ACCOUNT POINTER|one per account"
- "FRONT SERVERS|Nginx HAProxy Envoy+"
  "MAINTENANCE|now or scheduled"
  "CERTIFICATES|free SSL"
  "DOCTOR|check and repair"
